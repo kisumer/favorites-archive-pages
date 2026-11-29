@@ -86,8 +86,12 @@ export function ExportDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const onDownload = () => {
+  const onDownload = async () => {
     if (!ready) return;
+    if (inApp && android && ready.shareable) {
+      const r = await shareFile(ready.file, `${year.year} 최애 연말결산`);
+      if (r === "shared" || r === "cancelled") return;
+    }
     downloadBlob(ready.blob, filename);
     if (inApp && android) {
       toast.info("인앱 브라우저에서 저장이 안 되면 위 이미지를 길게 눌러 저장하거나 크롬으로 열어 주세요.");

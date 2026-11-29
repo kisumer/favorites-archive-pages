@@ -81,7 +81,12 @@ export function PhotoField({
         )}
       >
         {src ? (
-          <img src={src} alt={`${label} 사진`} className="h-full w-full object-cover" />
+          <img
+            src={src}
+            alt={`${label} 사진`}
+            crossOrigin={/^https?:\/\//i.test(src) ? "anonymous" : undefined}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <span className="flex flex-col items-center gap-1 text-xs font-bold text-muted-foreground">
             <ImagePlus className="h-6 w-6" aria-hidden="true" />

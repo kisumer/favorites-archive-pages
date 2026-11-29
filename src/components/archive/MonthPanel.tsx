@@ -139,7 +139,14 @@ export const MonthPanel = forwardRef<
                 !src && (has ? "bg-accent" : "bg-paper-deep"),
               )}
             >
-              {src ? <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+              {src ? (
+                <img
+                  src={src}
+                  alt=""
+                  crossOrigin={/^https?:\/\//i.test(src) ? "anonymous" : undefined}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : null}
               <span
                 className={cn(
                   "absolute left-1 top-1 rounded-full px-1.5 leading-5",

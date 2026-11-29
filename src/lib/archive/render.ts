@@ -10,25 +10,67 @@ interface Entry {
 }
 const cache = new Map<string, Entry>();
 
+function loadImageElement(src: string, crossOrigin: boolean): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (crossOrigin) img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 function entryFor(id: string, src: string): Entry {
   const existing = cache.get(id);
   if (existing && existing.src === src) return existing;
   const img = new Image();
-  if (/^https?:\/\//i.test(src)) img.crossOrigin = "anonymous";
+  const isRemote = /^https?:\/\//i.test(src);
+  if (isRemote) img.crossOrigin = "anonymous";
   const entry: Entry = {
     src,
     img,
     ready: false,
     promise: Promise.resolve(null),
   };
-  entry.promise = new Promise((resolve) => {
-    img.onload = () => {
-      entry.ready = true;
-      resolve(img);
-    };
-    img.onerror = () => resolve(null);
-  });
-  img.src = src;
+
+  if (isRemote) {
+    // Fetch remote (Cloudinary) images as a CORS blob first to bypass Android Chrome's
+    // non-CORS HTTP cache poisoning (which otherwise taints the export canvas).
+    entry.promise = (async () => {
+      try {
+        const res = await fetch(src, { mode: "cors", cache: "no-store" });
+        if (res.ok) {
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const loaded = await loadImageElement(objUrl, false);
+          if (loaded) {
+            entry.img = loaded;
+            entry.ready = true;
+            return loaded;
+          }
+          URL.revokeObjectURL(objUrl);
+        }
+      } catch {
+        // fall through to direct Image load
+      }
+      const fallback = await loadImageElement(src, true);
+      if (fallback) {
+        entry.img = fallback;
+        entry.ready = true;
+      }
+      return fallback;
+    })();
+  } else {
+    entry.promise = new Promise((resolve) => {
+      img.onload = () => {
+        entry.ready = true;
+        resolve(img);
+      };
+      img.onerror = () => resolve(null);
+    });
+    img.src = src;
+  }
+
   cache.set(id, entry);
   return entry;
 }
