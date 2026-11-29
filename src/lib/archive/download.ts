@@ -1,13 +1,47 @@
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /KAKAOTALK|Twitter|Instagram|NAVER\(inapp|FBAN|FBAV|Line\/|DaumApps|; wv\)/i.test(
+    navigator.userAgent,
+  );
+}
+
+export function openInAndroidChrome(): void {
+  if (typeof window === "undefined") return;
+  const { host, pathname, search, hash } = window.location;
+  const intentUrl = `intent://${host}${pathname}${search}${hash}#Intent;scheme=https;package=com.android.chrome;end`;
+  window.location.href = intentUrl;
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.rel = "noopener";
+  a.style.display = "none";
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  // Delay removal and revocation so Android download managers / Samsung Internet don't abort the save.
+  setTimeout(() => a.remove(), 1_000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function canShareFile(file: File): boolean {

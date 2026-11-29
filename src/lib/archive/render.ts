@@ -101,7 +101,7 @@ export async function renderPosterBlob(
   );
   const layout = measureLayout(year, theme);
   // Try high resolution first, then step down if the device runs out of canvas memory.
-  for (const desired of [2.4, 1.6, 1]) {
+  for (const desired of [2.4, 1.6, 1, 0.75]) {
     const scale = safeScale(layout.width, layout.height, desired);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(layout.width * scale);

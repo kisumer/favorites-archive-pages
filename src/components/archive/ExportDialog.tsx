@@ -1,4 +1,4 @@
-import { Download, Loader2, Share2, TriangleAlert } from "lucide-react";
+import { Download, ExternalLink, Loader2, Share2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { canShareFile, downloadBlob, shareFile } from "@/lib/archive/download";
+import {
+  blobToDataUrl,
+  canShareFile,
+  downloadBlob,
+  isAndroidDevice,
+  isInAppBrowser,
+  openInAndroidChrome,
+  shareFile,
+} from "@/lib/archive/download";
 import { renderPosterBlob } from "@/lib/archive/render";
 import type { ThemeId, YearData } from "@/lib/archive/types";
 import { useArchive } from "./ArchiveProvider";
@@ -18,6 +26,7 @@ import { useArchive } from "./ArchiveProvider";
 interface Ready {
   blob: Blob;
   url: string;
+  previewSrc: string;
   file: File;
   width: number;
   height: number;
@@ -40,6 +49,8 @@ export function ExportDialog({
   const [error, setError] = useState("");
   const [ready, setReady] = useState<Ready | null>(null);
   const filename = `최애아카이브-${year.year}.png`;
+  const inApp = isInAppBrowser();
+  const android = isAndroidDevice();
 
   useEffect(() => {
     if (!open) return;
@@ -47,13 +58,16 @@ export function ExportDialog({
     let url: string | null = null;
     setStatus("working");
     setReady(null);
-    // Generate first; the save/share buttons then run synchronously on tap (needed on iOS).
+    // Generate first; the save/share buttons then run synchronously on tap (needed on iOS/Android).
     renderPosterBlob(year, theme, images)
-      .then((r) => {
+      .then(async (r) => {
         if (!alive) return;
         url = URL.createObjectURL(r.blob);
+        // In Android in-app browsers (X/KakaoTalk), long-pressing a data URL image saves reliably whereas blob: often fails.
+        const previewSrc = inApp ? ((await blobToDataUrl(r.blob)) ?? url) : url;
+        if (!alive) return;
         const file = new File([r.blob], filename, { type: "image/png" });
-        setReady({ ...r, url, file, shareable: canShareFile(file) });
+        setReady({ ...r, url, previewSrc, file, shareable: canShareFile(file) });
         setStatus("ready");
       })
       .catch((e: unknown) => {
@@ -65,7 +79,7 @@ export function ExportDialog({
       alive = false;
       if (url) {
         const u = url;
-        setTimeout(() => URL.revokeObjectURL(u), 30_000);
+        setTimeout(() => URL.revokeObjectURL(u), 60_000);
       }
     };
     // Snapshot the poster when the dialog opens.
@@ -75,7 +89,11 @@ export function ExportDialog({
   const onDownload = () => {
     if (!ready) return;
     downloadBlob(ready.blob, filename);
-    toast.success("PNG 파일을 저장했어요");
+    if (inApp && android) {
+      toast.info("인앱 브라우저에서 저장이 안 되면 위 이미지를 길게 눌러 저장하거나 크롬으로 열어 주세요.");
+    } else {
+      toast.success("PNG 파일을 저장했어요");
+    }
   };
 
   const onShare = async () => {
@@ -89,7 +107,7 @@ export function ExportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-3xl border-2 border-ink p-5 shadow-pop-lg">
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-[24px] border border-[var(--border-soft)] bg-white p-5 shadow-[0_12px_32px_rgba(0,0,0,0.08)]">
         <DialogHeader>
           <DialogTitle className="text-xl font-black">이미지로 저장하기</DialogTitle>
           <DialogDescription>
@@ -97,7 +115,27 @@ export function ExportDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="paper-dots grid min-h-48 place-items-center overflow-hidden rounded-2xl border-2 border-ink bg-paper-deep p-3">
+        {inApp ? (
+          <div className="rounded-2xl bg-[var(--yellow-soft)] px-3.5 py-3 text-[12px] font-semibold leading-relaxed text-[var(--ink-black)]">
+            <p>
+              트위터·카톡 인앱 브라우저에서는 <strong>PNG 다운로드</strong>가 막힐 수 있어요.
+              아래 이미지를 <strong>길게 눌러 저장</strong>하거나 <strong>공유하기</strong>를 이용해 주세요.
+            </p>
+            {android ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 h-8 bg-white text-[12px]"
+                onClick={openInAndroidChrome}
+              >
+                <ExternalLink aria-hidden="true" />
+                크롬으로 열기
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="paper-dots grid min-h-48 place-items-center overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-input)] p-3">
           {status === "working" ? (
             <p className="flex items-center gap-2 text-[15px] font-bold" role="status">
               <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -110,7 +148,7 @@ export function ExportDialog({
             </p>
           ) : ready ? (
             <img
-              src={ready.url}
+              src={ready.previewSrc}
               alt={`${year.year} 최애 연말결산 완성 이미지`}
               className="max-h-[48dvh] w-auto rounded-lg shadow-soft"
             />
@@ -121,13 +159,13 @@ export function ExportDialog({
           <p className="text-center text-[12px] font-semibold text-muted-foreground">
             {ready.width} × {ready.height}px · {(ready.blob.size / 1024 / 1024).toFixed(1)}MB
             <br />
-            아이폰은 위 이미지를 길게 눌러 ‘사진 앱에 저장’도 할 수 있어요.
+            저장이 안 되면 위 이미지를 길게 눌러 저장하거나 ‘공유하기’를 눌러 주세요.
           </p>
         ) : null}
 
         <div className="flex flex-col gap-2 sm:flex-row">
           {ready?.shareable ? (
-            <Button variant="popPink" size="lg" className="flex-1" onClick={onShare}>
+            <Button variant="pop" size="lg" className="flex-1" onClick={onShare}>
               <Share2 aria-hidden="true" />
               공유하기
             </Button>
